@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>가덕초중 급식 알리미</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Noto Sans KR', sans-serif; background-color: #f3f4f6; }
+    /* 모바일에서 스크롤바 안 보이게 깔끔하게 처리 */
+    ::-webkit-scrollbar { display: none; }
+    /* 터치할 때 생기는 파란색 깜빡임 제거 */
+    * { -webkit-tap-highlight-color: transparent; }
+  </style>
+</head>
+<body class="text-gray-800 antialiased flex flex-col min-h-screen">
+  
+  <header class="bg-[#3a6ea5] text-white p-4 shadow-md sticky top-0 z-10">
+    <h1 class="text-center text-xl font-bold tracking-tight">🍚 가덕초중 급식 알리미</h1>
+  </header>
+
+  <main class="flex-1 p-5 max-w-md mx-auto w-full">
+    
+    <div class="bg-white rounded-2xl shadow-sm p-4 mb-5 flex items-center justify-between">
+      <button id="btn-prev" class="w-12 h-12 flex items-center justify-center bg-gray-100 rounded-full active:bg-gray-200 transition text-lg">◀</button>
+      <div class="text-center">
+        <div id="date-display" class="text-xl font-bold text-[#1b2845]">2026년 3월 25일</div>
+        <div id="day-display" class="text-sm text-gray-500 font-medium">수요일</div>
+      </div>
+      <button id="btn-next" class="w-12 h-12 flex items-center justify-center bg-gray-100 rounded-full active:bg-gray-200 transition text-lg">▶</button>
+    </div>
+
+    <button id="btn-today" class="w-full mb-6 py-4 bg-[#fbbf24] text-[#92400e] text-lg font-bold rounded-2xl shadow-sm active:bg-[#f59e0b] transition">📅 오늘 메뉴로 돌아가기</button>
+
+    <div id="loading" class="hidden text-center py-10">
+      <div class="text-5xl mb-4 animate-bounce">🍽️</div>
+      <p class="text-gray-500 font-medium text-lg">맛있는 메뉴를 불러오는 중...</p>
+    </div>
+
+    <div id="menu-container" class="space-y-4">
+      
+      <div class="bg-white rounded-3xl p-6 shadow-md border border-gray-100 relative overflow-hidden">
+        <div class="absolute top-0 left-0 w-2 h-full bg-[#3b82f6]"></div>
+        <h2 class="text-2xl font-bold text-[#1e40af] mb-4 flex items-center gap-2">🍱 중식</h2>
+        <div id="lunch-menu" class="text-lg leading-relaxed text-gray-800 space-y-3"></div>
+      </div>
+      
+      <div id="dinner-card" class="hidden bg-white rounded-3xl p-6 shadow-md border border-gray-100 relative overflow-hidden">
+         <div class="absolute top-0 left-0 w-2 h-full bg-[#8b5cf6]"></div>
+        <h2 class="text-2xl font-bold text-[#5b21b6] mb-4 flex items-center gap-2">🍽️ 석식</h2>
+        <div id="dinner-menu" class="text-lg leading-relaxed text-gray-800 space-y-3"></div>
+      </div>
+
+    </div>
+  </main>
+
+  <script>
+    let currentDate = new Date();
+    const days = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+
+    async function fetchMeal(date) {
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      const dateString = `${year}${month}${day}`;
+
+      document.getElementById('date-display').textContent = `${year}년 ${month}월 ${day}일`;
+      document.getElementById('day-display').textContent = days[date.getDay()];
+      
+      document.getElementById('menu-container').classList.add('hidden');
+      document.getElementById('loading').classList.remove('hidden');
+
+      // 가덕초중학교 NEIS 급식 API 주소 (M10, 8011289)
+      const url = `https://open.neis.go.kr/hub/mealServiceDietInfo?KEY=6dcddcb8bb104c768771e31c546a0cf8&Type=json&pIndex=1&pSize=100&ATPT_OFCDC_SC_CODE=M10&SD_SCHUL_CODE=8011289&MLSV_YMD=${dateString}`;
+
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        
+        document.getElementById('loading').classList.add('hidden');
+        document.getElementById('menu-container').classList.remove('hidden');
+
+        const rows = data.mealServiceDietInfo?.[1]?.row || [];
+        const lunch = rows.find(m => m.MMEAL_SC_NM === '중식');
+        const dinner = rows.find(m => m.MMEAL_SC_NM === '석식');
+
+        const formatMenu = (menuStr) => {
+          if (!menuStr) return '<p class="text-gray-400 italic text-center py-4">이 날은 급식이 없어요 😢</p>';
+          return menuStr.split('<br/>').map(d => {
+            // 알레르기 번호 (1.2.3 등) 제거하고 요리 이름만 깔끔하게!
+            const cleanName = d.replace(/\s*\([^)]*\)/g, '').trim();
+            return `<p class="font-bold flex items-center gap-3"><span class="text-[#3b82f6] text-sm">●</span> ${cleanName}</p>`;
+          }).join('');
+        };
+
+        document.getElementById('lunch-menu').innerHTML = formatMenu(lunch?.DDISH_NM);
+        
+        if (dinner) {
+          document.getElementById('dinner-card').classList.remove('hidden');
+          document.getElementById('dinner-menu').innerHTML = formatMenu(dinner.DDISH_NM);
+        } else {
+          document.getElementById('dinner-card').classList.add('hidden');
+        }
+
+      } catch (e) {
+        document.getElementById('loading').classList.add('hidden');
+        document.getElementById('menu-container').classList.remove('hidden');
+        document.getElementById('lunch-menu').innerHTML = '<p class="text-red-500 text-center font-bold">인터넷 연결을 확인해 주세요!</p>';
+        document.getElementById('dinner-card').classList.add('hidden');
+      }
+    }
+
+    // 버튼 클릭 이벤트 연결
+    document.getElementById('btn-prev').addEventListener('click', () => { currentDate.setDate(currentDate.getDate() - 1); fetchMeal(currentDate); });
+    document.getElementById('btn-next').addEventListener('click', () => { currentDate.setDate(currentDate.getDate() + 1); fetchMeal(currentDate); });
+    document.getElementById('btn-today').addEventListener('click', () => { currentDate = new Date(); fetchMeal(currentDate); });
+
+    // 처음 켰을 때 오늘 급식 바로 불러오기
+    fetchMeal(currentDate);
+  </script>
+</body>
+</html>
